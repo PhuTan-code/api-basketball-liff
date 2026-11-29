@@ -101,7 +101,7 @@ details ol{margin:0;padding-left:24px;font-variant-numeric:tabular-nums}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eef1f8}
 .row:first-of-type{border-top:0}
 .pill{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
-.pill.warn{background:#fef3c7;color:var(--warn)}.pill.bad{background:#fee2e2;color:var(--bad)}
+.pill.warn{background:#fef3c7;color:var(--warn)}.pill.bad{background:#fee2e2;color:var(--bad)}.pill.ok{background:#dcfce7;color:var(--ok)}
 .mini{all:unset;cursor:pointer;font-size:13px;font-weight:600;color:#fff;background:var(--orange);padding:6px 12px;border-radius:999px;white-space:nowrap}
 /* ตัวเลือกแพ็กเกจตอนสมัคร */
 .plans{display:flex;flex-direction:column;gap:8px}
@@ -132,6 +132,7 @@ details ol{margin:0;padding-left:24px;font-variant-numeric:tabular-nums}
 #mkb{display:block;box-sizing:border-box;text-align:center;padding:12px;font-size:16px}
 .mini:disabled{opacity:.4;cursor:default}
 .mk[hidden]{display:none}
+.okmsg{color:var(--ok);font-weight:600}
 .mk input{width:22px;height:22px}
 .mini.ghost{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 1.5px #cfd6ea}
 .spin{width:44px;height:44px;border-radius:50%;border:5px solid #dfe5f5;border-top-color:var(--blue);animation:r 1s linear infinite;margin:40px auto}
@@ -397,6 +398,52 @@ function pageJoin(token) {
   };
 }
 
+// ---------- จองวันเรียน (บอกโค้ชล่วงหน้าว่ามากี่คน ไม่ใช่การเช็คชื่อ) ----------
+let bookCourse = 'group';
+const TH_D = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+const dayName = d => TH_D[new Date(d + 'T00:00:00Z').getUTCDay()];
+const slotText = x => `${dayName(x.date)} ${thDate(x.date)} · ${esc(x.time)} น.`;
+function setBook(c) { bookCourse = c; pageBook().catch(() => {}); }
+async function pageBook(msg = '') {
+  loading();
+  const v = await api('bookView');
+  if (v.status === 'not_registered') return show(`<div class="big"><div class="tick wait">!</div><div class="t1">สมัครสมาชิกก่อนจอง</div><p class="muted">สมัครครั้งเดียว แล้วกลับมาจองวันเรียนได้เลย</p></div><button class="cta" onclick="nav('register')">ไปหน้าสมัคร</button>`);
+  if (v.status === 'pending') return show(`<div class="big"><div class="tick wait">⏳</div><div class="t1">รอโค้ชอนุมัติ</div><p class="muted">โค้ชอนุมัติแล้วจะจองวันเรียนได้</p></div>`);
+  const priv = bookCourse === 'private', kids = v.kids;
+  const mineN = {};
+  v.mine.forEach(m => { const k = m.date + m.course + m.time; mineN[k] = (mineN[k] || 0) + 1; });
+  const slots = v.slots.filter(x => x.course === bookCourse);
+  show(`<h2>จองวันเรียน</h2>
+    <p class="muted">จองไว้ให้โค้ชเตรียมตัวว่าแต่ละวันมากี่คน ยังไม่ใช่การเช็คชื่อ</p>
+    ${msg}
+    <div class="seg" role="radiogroup" aria-label="คลาส">
+      <label><input type="radio" name="bc" ${priv ? '' : 'checked'} onchange="setBook('group')">คลาสกลุ่ม</label>
+      <label><input type="radio" name="bc" ${priv ? 'checked' : ''} onchange="setBook('private')">คลาสเดี่ยว</label>
+    </div>
+    ${kids.length > 1 ? `<div class="box"><h3>จองให้ใคร</h3>${kids.map(k => `<label class="kid"><input type="checkbox" class="bk" value="${esc(k.studentId)}" checked>น้อง${esc(k.nickname)}</label>`).join('')}</div>` : ''}
+    <div class="box"><h3>${priv ? 'คลาสเดี่ยว · จ.–ศ. รอบละ 1 ชม. รอบละ 1 คน' : 'คลาสกลุ่ม · ส. 13:00 · อา. 16:00'}</h3>
+      ${slots.length ? slots.map(x => `<div class="row"><span>${slotText(x)}${priv ? '' : ` <span class="muted">จองแล้ว ${x.count} คน</span>`}</span>${
+        (mineN[x.date + x.course + x.time] || 0) >= kids.length ? '<span class="pill ok">จองแล้ว</span>'
+        : x.full ? '<span class="pill bad">เต็ม</span>'
+        : `<button class="mini" data-d="${esc(x.date)}" data-t="${esc(x.time)}">จอง</button>`}</div>`).join('') : '<p class="muted">ช่วงนี้ยังไม่มีรอบที่จองได้</p>'}</div>
+    <div class="box"><h3>การจองของฉัน</h3>${v.mine.length ? v.mine.map(m => `<div class="row"><span>${slotText(m)} · ${m.course === 'private' ? 'เดี่ยว' : 'กลุ่ม'} · น้อง${esc(m.nickname)}</span><button class="mini ghost" data-id="${esc(m.bookingId)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่ได้จอง</p>'}</div>`);
+  app.querySelectorAll('.mini[data-d]').forEach(b => b.onclick = async () => {
+    const ids = kids.length > 1 ? [...app.querySelectorAll('.bk:checked')].map(i => i.value) : [kids[0].studentId];
+    if (!ids.length) return pageBook('<p class="err">เลือกน้องที่จะจองก่อน</p>');
+    b.disabled = true; b.textContent = 'กำลังจอง…';
+    const r = await api('book', { studentIds: ids, date: b.dataset.d, time: b.dataset.t, course: bookCourse });
+    pageBook(r.status === 'booked' ? `<p class="okmsg">✓ จอง ${dayName(b.dataset.d)} ${thDate(b.dataset.d)} ${esc(b.dataset.t)} น. แล้ว</p>`
+      : r.status === 'full' ? '<p class="err">รอบนี้เต็มแล้ว เลือกรอบอื่น</p>' : '<p class="err">รอบนี้ปิดจองแล้ว เลือกรอบอื่น</p>');
+  });
+  // two taps to cancel (no confirm dialog)
+  app.querySelectorAll('.mini[data-id]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'แตะอีกครั้งเพื่อยกเลิก'; return; }
+    b.disabled = true; b.textContent = 'กำลังยกเลิก…';
+    const r = await api('cancelBooking', { bookingId: b.dataset.id });
+    pageBook(r.status === 'cancelled' ? '<p class="okmsg">ยกเลิกการจองแล้ว</p>' : '<p class="err">ยกเลิกไม่ได้ รอบนี้เริ่มไปแล้ว</p>');
+  });
+}
+
 // ---------- จอโค้ช ----------
 let coachCode = null, coachTimer = null, coachCourse = 'group';
 function setCourse(c) { coachCourse = c; coachCode = null; pageCoach().catch(() => {}); }
@@ -422,12 +469,16 @@ async function pageCoach() {
   const due = v.students.filter(s => priv ? s.privFlag : s.flag);
   const plans = priv ? ['priv1', 'priv5', 'priv10'] : ['single', 'pkg10'];
   const came = new Set(today.map(t => t.studentId));
-  const notYet = v.students.filter(s => !came.has(s.studentId)).sort((a, b) => a.nickname.localeCompare(b.nickname, 'th'));
+  const bk = (v.bookings || []).filter(b => b.course === coachCourse);
+  const bookedToday = new Set(bk.filter(b => b.date === v.date).flatMap(b => b.kids.map(k => k.studentId)));
+  const notYet = v.students.filter(s => !came.has(s.studentId))
+    .sort((a, b) => (bookedToday.has(b.studentId) - bookedToday.has(a.studentId)) || a.nickname.localeCompare(b.nickname, 'th'));
   document.getElementById('coachData').innerHTML = `
     <div class="box"><h3>ใครมาวันนี้ · ติ๊กแล้วกดบันทึก</h3>
       <input type="search" id="mkq" placeholder="ค้นหาชื่อเล่น" style="width:100%;margin-bottom:8px">
-      <div id="mkl">${notYet.length ? notYet.map(s => `<label class="row mk" data-nk="${esc(s.nickname.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(s.studentId)}">น้อง${esc(s.nickname)}<span class="muted" style="margin-left:auto;font-size:12px">${esc(s.studentId)}</span></label>`).join('') : '<p class="muted">เช็คครบทุกคนแล้ว</p>'}</div>
+      <div id="mkl">${notYet.length ? notYet.map(s => `<label class="row mk" data-nk="${esc(s.nickname.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(s.studentId)}">น้อง${esc(s.nickname)}${bookedToday.has(s.studentId) ? ' <span class="pill ok">จองไว้</span>' : ''}<span class="muted" style="margin-left:auto;font-size:12px">${esc(s.studentId)}</span></label>`).join('') : '<p class="muted">เช็คครบทุกคนแล้ว</p>'}</div>
       <button id="mkb" class="mini ok" disabled style="width:100%;margin-top:8px">บันทึก</button></div>
+    <div class="box"><h3>จองล่วงหน้า</h3>${bk.length ? bk.map(b => `<div class="row" style="flex-wrap:wrap"><span><b>${slotText(b)}</b> · ${b.kids.length} คน</span><span class="muted">${b.kids.map(k => 'น้อง' + esc(k.nickname)).join(', ')}</span></div>`).join('') : '<p class="muted">ยังไม่มีใครจอง</p>'}</div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
     <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)}</span>${pill(t.flag)}</div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
     ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
@@ -489,6 +540,7 @@ function renew(sid, nk, btn, plan) {
     if (p === 'register') pageRegister();
     else if (p === 'scan') await pageScan();
     else if (p === 'checkin') await pageCheckin(q.get('code') || '');
+    else if (p === 'book') await pageBook();
     else if (p === 'join') pageJoin(q.get('t') || '');
     else if (p === 'coach') { await pageCoach(); coachTimer = setInterval(() => coachBusy || pageCoach().catch(() => {}), 15000); }
     else await pageHistory();

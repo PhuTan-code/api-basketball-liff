@@ -493,7 +493,8 @@ function renderBook(v, msg = '') {
     ${calHtml({ month: calParent.month, sel, days: dayMap(v.slots, v.mine.map(m => m.date)), mode: 'parent' })}
     ${sel ? `<div class="box"><h3>${dayName(sel)} ${thDate(sel)}</h3>${daySlots.length ? daySlots.map(s => { const mine = mineAt(s); return `<div class="slot"><span><b>${cname(s.course)} ${esc(s.time)}</b> <span class="muted">· จองแล้ว ${s.count} คน</span>${mine.length ? `<br><span class="okmsg">✓ น้อง${mine.map(m => esc(m.nickname)).join(', น้อง')}</span>` : ''}</span>${
         mine.length >= kids.length ? `<button class="mini ghost" data-id="${mine.map(m => esc(m.bookingId)).join(',')}">ยกเลิก</button>` : `<button class="mini" data-d="${esc(s.date)}" data-c="${esc(s.course)}" data-t="${esc(s.time)}">จอง</button>`}</div>`; }).join('') : '<p class="muted">วันนี้ไม่มีรอบเปิดรับจอง</p>'}</div>`
-      : '<p class="muted" style="text-align:center">แตะวันที่มีกรอบสีฟ้า เพื่อดูรอบและจอง</p>'}
+      : v.slots.length ? '<p class="muted" style="text-align:center">แตะวันที่มีกรอบสีฟ้า เพื่อดูรอบและจอง</p>'
+      : '<div class="box"><b>โค้ชยังไม่เปิดรับจองช่วงนี้</b><p class="muted">พอโค้ชเปิดวัน จะมีกรอบสีฟ้าขึ้นบนปฏิทินให้แตะจอง</p></div>'}
     <div class="box"><h3>การจองของฉัน</h3>${v.mine.length ? v.mine.map(m => `<div class="row"><span>${slotText(m)} · ${cname(m.course)} · น้อง${esc(m.nickname)}</span><button class="mini ghost" data-id="${esc(m.bookingId)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่ได้จอง</p>'}</div>`);
   wireCal(app, calParent, () => renderBook(v));
   app.querySelectorAll('.bk').forEach(i => i.onchange = () => { i.checked ? calParent.off.delete(i.value) : calParent.off.add(i.value); });
@@ -582,7 +583,9 @@ async function pageCoach() {
 function markWire() {
   const q = document.getElementById('mkq'), btn = document.getElementById('mkb');
   const ticked = () => [...document.querySelectorAll('.mk input:checked')].map(i => i.value);
-  const sync = () => { const n = ticked().length; coachBusy = n > 0 || !!q.value || !!pendingClose; btn.disabled = !n; btn.textContent = n ? `บันทึก ${n} คนว่ามาแล้ว` : 'บันทึก'; };
+  const addOpen = () => { const f = document.getElementById('addSlot'); return !!f && !f.hidden; };
+  const sync = () => { const n = ticked().length; coachBusy = n > 0 || !!q.value || !!pendingClose || addOpen(); btn.disabled = !n; btn.textContent = n ? `บันทึก ${n} คนว่ามาแล้ว` : 'บันทึก'; };
+  coachSync = sync;
   q.oninput = () => { const t = q.value.trim().toLowerCase().replace(/^น้อง/, ''); document.querySelectorAll('#mkl .mk').forEach(r => r.hidden = !!t && !r.dataset.nk.includes(t)); sync(); };
   document.querySelectorAll('.mk input').forEach(i => i.onchange = sync);
   btn.onclick = async () => {
@@ -599,7 +602,7 @@ const calCoach = { month: null, sel: null };
 let pendingClose = null; // slot key waiting for the second tap (close with bookings)
 const PRESET = wd => wd === 6 ? [['group', '13:00']] : wd === 0 ? [['group', '16:00']] : [['private', '10:00'], ['private', '11:00']];
 function slotBoxHtml(v) {
-  if (!calCoach.month) { calCoach.month = v.date.slice(0, 7); calCoach.sel = v.date; }
+  if (!calCoach.month || calCoach.sel < v.date) { calCoach.month = v.date.slice(0, 7); calCoach.sel = v.date; } // first load, or left open past midnight
   const sel = calCoach.sel, open = (v.slots || []).filter(s => s.date === sel);
   const preset = PRESET(new Date(sel + 'T00:00:00Z').getUTCDay());
   open.forEach(s => { if (!preset.some(p => p[0] === s.course && p[1] === s.time)) preset.push([s.course, s.time]); });
@@ -612,13 +615,13 @@ function slotBoxHtml(v) {
     ${calHtml({ month: calCoach.month, sel, days: dayMap(v.slots || []), mode: 'coach' })}
     <div><b>${dayName(sel)} ${thDate(sel)}</b> <span class="muted">· แตะรอบเพื่อเปิด/ปิด</span></div>
     <div class="chips">${chips}<button class="chip add" data-add="1">+ เวลาอื่น</button></div>
-    <form class="chips" id="addSlot" hidden><select name="c"><option value="group">กลุ่ม</option><option value="private">เดี่ยว</option></select><input type="time" name="t" required step="300"><button class="mini">เปิดรอบ</button></form>
+    <form class="chips" id="addSlot" hidden><select name="c"><option value="group">กลุ่ม</option><option value="private">เดี่ยว</option></select><input type="time" name="t" required step="300"><button class="mini">เปิดรอบ</button><button type="button" class="mini ghost" data-close="1">ปิด</button></form>
     <p class="muted">● = เปิดอยู่ ผู้ปกครองจองได้ · ปิดรอบที่มีคนจอง ต้องแตะ 2 ครั้ง และการจองจะถูกยกเลิกให้</p></div>`;
 }
 function slotWire(v) {
   const box = document.getElementById('slotBox');
   const redraw = () => { box.outerHTML = slotBoxHtml(v); slotWire(v); };
-  wireCal(box, calCoach, redraw);
+  wireCal(box, calCoach, () => { pendingClose = null; redraw(); coachSync(); }); // tapping another day abandons a pending close
   const set = async (c, t, open, chip) => {
     coachBusy = true;
     if (chip) { chip.disabled = true; chip.textContent = open ? 'กำลังเปิด…' : 'กำลังปิด…'; } // 5-10 s round trip: show it at once
@@ -635,14 +638,16 @@ function slotWire(v) {
     set(c, t, false, b);
   });
   const f = box.querySelector('#addSlot');
-  box.querySelector('[data-add]').onclick = () => { f.hidden = false; coachBusy = true; f.t.focus(); };
+  box.querySelector('[data-add]').onclick = () => { f.hidden = false; coachSync(); f.t.focus(); };
+  f.querySelector('[data-close]').onclick = () => { f.hidden = true; coachSync(); };
   f.onsubmit = e => { e.preventDefault(); if (f.t.value) set(f.c.value, f.t.value, true, f.querySelector('button')); };
 }
 
 let coachBusy = false; // pause the 15s refresh while the pay panel is open (no double credit)
+let coachSync = () => {}; // set by markWire: recomputes coachBusy from ticks / search / pending close / add-time form
 // Pay panel under the kid's row: the coach decides each time whether a shirt goes with it.
 function renew(sid, nk, btn, plan) {
-  if (coachBusy) return;
+  if (coachBusy) return alert('กดบันทึก หรือปิดช่องที่ค้างอยู่ก่อน แล้วค่อยรับเงิน');
   coachBusy = true;
   const ui = PLAN_UI[plan], row = btn.closest('.row'), box = document.createElement('div');
   box.className = 'pay';

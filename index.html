@@ -129,6 +129,10 @@ details ol{margin:0;padding-left:24px;font-variant-numeric:tabular-nums}
 .pay{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f4f6fb;border-radius:12px;padding:10px 12px;font-size:14px}
 .pay input[type=text]{font:inherit;width:84px;padding:6px 10px;border:1.5px solid #cfd6ea;border-radius:10px}
 .mini.req{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--orange)}
+#mkb{display:block;box-sizing:border-box;text-align:center;padding:12px;font-size:16px}
+.mini:disabled{opacity:.4;cursor:default}
+.mk[hidden]{display:none}
+.mk input{width:22px;height:22px}
 .mini.ghost{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 1.5px #cfd6ea}
 .spin{width:44px;height:44px;border-radius:50%;border:5px solid #dfe5f5;border-top-color:var(--blue);animation:r 1s linear infinite;margin:40px auto}
 @keyframes r{to{transform:rotate(1turn)}}
@@ -408,21 +412,45 @@ async function pageCoach() {
         <label><input type="radio" name="course" ${priv ? '' : 'checked'} onchange="setCourse('group')">คลาสกลุ่ม</label>
         <label><input type="radio" name="course" ${priv ? 'checked' : ''} onchange="setCourse('private')">คลาสเดี่ยว</label>
       </div>
-      <div class="qr"${priv ? ' style="border-color:var(--blue)"' : ''}><div id="qr"></div><b>${priv ? 'คลาสเดี่ยว' : 'คลาสกลุ่ม'} · ${thDate(v.date)}</b><span class="muted">ให้ผู้ปกครองหรือน้องกด "สแกน QR" ในเมนู LINE</span></div>
-      <div id="coachData"></div>`);
+      <div id="coachData"></div>
+      <details class="box"><summary>QR ให้ผู้ปกครองสแกนเอง (ไม่ต้องใช้ก็ได้)</summary>
+      <div class="qr"${priv ? ' style="border-color:var(--blue)"' : ''}><div id="qr"></div><b>${priv ? 'คลาสเดี่ยว' : 'คลาสกลุ่ม'} · ${thDate(v.date)}</b><span class="muted">ให้ผู้ปกครองหรือน้องกด "สแกน QR" ในเมนู LINE</span></div></details>`);
     new QRCode(document.getElementById('qr'), { text: `https://liff.line.me/${LIFF_ID}?p=checkin&code=${code}`, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M });
   }
   const pill = f => f ? `<span class="pill ${f.cls}">${esc(f.text)}</span>` : '';
   const today = v.today.filter(t => (t.course || 'group') === coachCourse);
   const due = v.students.filter(s => priv ? s.privFlag : s.flag);
   const plans = priv ? ['priv1', 'priv5', 'priv10'] : ['single', 'pkg10'];
+  const came = new Set(today.map(t => t.studentId));
+  const notYet = v.students.filter(s => !came.has(s.studentId)).sort((a, b) => a.nickname.localeCompare(b.nickname, 'th'));
   document.getElementById('coachData').innerHTML = `
+    <div class="box"><h3>ใครมาวันนี้ · ติ๊กแล้วกดบันทึก</h3>
+      <input type="search" id="mkq" placeholder="ค้นหาชื่อเล่น" style="width:100%;margin-bottom:8px">
+      <div id="mkl">${notYet.length ? notYet.map(s => `<label class="row mk" data-nk="${esc(s.nickname.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(s.studentId)}">น้อง${esc(s.nickname)}</label>`).join('') : '<p class="muted">เช็คครบทุกคนแล้ว</p>'}</div>
+      <button id="mkb" class="mini ok" disabled style="width:100%;margin-top:8px">บันทึก</button></div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
     <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)}</span>${pill(t.flag)}</div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
     ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
     <div class="box"><h3>ค่าเรียนที่ต้องดู</h3>${due.length ? due.map(s => `<div class="row" style="flex-wrap:wrap"><span>น้อง${esc(s.nickname)} ${pill(priv ? s.privFlag : s.flag)}${s.requestedPlan ? ` <span class="muted">สนใจ${esc(planName(s.requestedPlan))}</span>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${plans.map(k => `<button class="mini${k === s.requestedPlan ? ' req' : ''}" data-plan="${k}" data-sid="${esc(s.studentId)}" data-nk="${esc(s.nickname)}">${PLAN_UI[k].label}</button>`).join('')}</span></div>`).join('') : '<p class="muted">ไม่มีใครค้างจ่าย</p>'}
       ${v.pending ? '<p class="muted">มี LINE รออนุมัติ: ติ๊กช่อง approved ในแท็บ Links ของ Google Sheet</p>' : ''}</div>`;
-  document.querySelectorAll('.mini').forEach(b => b.onclick = () => renew(b.dataset.sid, b.dataset.nk, b, b.dataset.plan));
+  document.querySelectorAll('.mini[data-plan]').forEach(b => b.onclick = () => renew(b.dataset.sid, b.dataset.nk, b, b.dataset.plan));
+  markWire();
+}
+
+// Coach ticks who came. Pauses the 15s refresh while ticking so ticks are not wiped.
+function markWire() {
+  const q = document.getElementById('mkq'), btn = document.getElementById('mkb');
+  const ticked = () => [...document.querySelectorAll('.mk input:checked')].map(i => i.value);
+  const sync = () => { const n = ticked().length; coachBusy = n > 0 || !!q.value; btn.disabled = !n; btn.textContent = n ? `บันทึก ${n} คนว่ามาแล้ว` : 'บันทึก'; };
+  q.oninput = () => { const t = q.value.trim().toLowerCase().replace(/^น้อง/, ''); document.querySelectorAll('.mk').forEach(r => r.hidden = !!t && !r.dataset.nk.includes(t)); sync(); };
+  document.querySelectorAll('.mk input').forEach(i => i.onchange = sync);
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    try {
+      const r = await api('coachCheckin', { studentIds: ticked(), course: coachCourse });
+      alert(r.status === 'done' ? 'บันทึกแล้ว: ' + r.results.map(x => `น้อง${x.nickname}${x.newBadge ? ' ' + x.newBadge.icon : ''}`).join(', ') : 'บันทึกไม่สำเร็จ');
+    } finally { coachBusy = false; pageCoach().catch(() => {}); }
+  };
 }
 
 let coachBusy = false; // pause the 15s refresh while the pay panel is open (no double credit)

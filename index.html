@@ -426,7 +426,7 @@ async function pageCoach() {
   document.getElementById('coachData').innerHTML = `
     <div class="box"><h3>ใครมาวันนี้ · ติ๊กแล้วกดบันทึก</h3>
       <input type="search" id="mkq" placeholder="ค้นหาชื่อเล่น" style="width:100%;margin-bottom:8px">
-      <div id="mkl">${notYet.length ? notYet.map(s => `<label class="row mk" data-nk="${esc(s.nickname.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(s.studentId)}">น้อง${esc(s.nickname)}</label>`).join('') : '<p class="muted">เช็คครบทุกคนแล้ว</p>'}</div>
+      <div id="mkl">${notYet.length ? notYet.map(s => `<label class="row mk" data-nk="${esc(s.nickname.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(s.studentId)}">น้อง${esc(s.nickname)}<span class="muted" style="margin-left:auto;font-size:12px">${esc(s.studentId)}</span></label>`).join('') : '<p class="muted">เช็คครบทุกคนแล้ว</p>'}</div>
       <button id="mkb" class="mini ok" disabled style="width:100%;margin-top:8px">บันทึก</button></div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
     <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)}</span>${pill(t.flag)}</div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>

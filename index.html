@@ -479,6 +479,8 @@ async function pageBook(msg = '') {
 // one line per slot the coach closed, naming every kid of mine who had booked it
 const closedLines = rows => { const by = {}; rows.forEach(x => (by[skey(x)] = by[skey(x)] || { x, kids: [] }).kids.push(x.nickname));
   return Object.values(by).map(({ x, kids }) => `<p class="err">โค้ชปิดรอบ ${slotText(x)} ${cname(x.course)} (น้อง${kids.map(esc).join(', น้อง')}) แล้ว · ถ้ายังจะมา เลือกวันใหม่ได้</p>`).join(''); };
+const movedLines = rows => { const by = {}; rows.forEach(x => (by[skey(x) + x.from] = by[skey(x) + x.from] || { x, kids: [] }).kids.push(x.nickname));
+  return Object.values(by).map(({ x, kids }) => `<p class="okmsg">โค้ชเลื่อนรอบ ${dayName(x.date)} ${thDate(x.date)} ${cname(x.course)} จาก ${esc(x.from)} เป็น ${esc(x.time)} น. (น้อง${kids.map(esc).join(', น้อง')}) ✓ ย้ายการจองให้แล้ว</p>`).join(''); };
 function renderBook(v, msg = '') {
   if (v.status === 'not_registered') return show(`<div class="big"><div class="tick wait">!</div><div class="t1">สมัครสมาชิกก่อนจอง</div><p class="muted">สมัครครั้งเดียว แล้วกลับมาจองวันเรียนได้เลย</p></div><button class="cta" onclick="nav('register')">ไปหน้าสมัคร</button>`);
   if (v.status === 'pending') return show(`<div class="big"><div class="tick wait">⏳</div><div class="t1">รอโค้ชอนุมัติ</div><p class="muted">โค้ชอนุมัติแล้วจะจองวันเรียนได้</p></div>`);
@@ -489,7 +491,7 @@ function renderBook(v, msg = '') {
   show(`<h2>จองวันเรียน</h2>
     <p class="muted">จองไว้ให้โค้ชรู้ล่วงหน้าว่ามากี่คน ยังไม่ใช่การเช็คชื่อ โค้ชเช็คชื่อให้ที่สนาม</p>
     ${msg}
-    ${closedLines(v.closedByCoach || [])}
+    ${closedLines(v.closedByCoach || [])}${movedLines(v.movedByCoach || [])}
     ${kids.length > 1 ? `<div class="box" style="flex-direction:row;flex-wrap:wrap;gap:14px;align-items:center;padding:12px 16px"><span class="muted">จองให้</span>${kids.map(k => `<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" class="bk" value="${esc(k.studentId)}" ${calParent.off.has(k.studentId) ? '' : 'checked'}>น้อง${esc(k.nickname)}</label>`).join('')}</div>` : ''}
     ${calHtml({ month: calParent.month, sel, days: dayMap(v.slots, v.mine.map(m => m.date)), mode: 'parent' })}
     ${sel ? `<div class="box"><h3>${dayName(sel)} ${thDate(sel)}</h3>${daySlots.length ? daySlots.map(s => { const mine = mineAt(s); return `<div class="slot"><span><b>${cname(s.course)} ${esc(s.time)}</b> <span class="muted">· จองแล้ว ${s.count} คน</span>${mine.length ? `<br><span class="okmsg">✓ น้อง${mine.map(m => esc(m.nickname)).join(', น้อง')}</span>` : ''}</span>${
@@ -584,7 +586,7 @@ async function pageCoach() {
 function markWire() {
   const q = document.getElementById('mkq'), btn = document.getElementById('mkb');
   const ticked = () => [...document.querySelectorAll('.mk input:checked')].map(i => i.value);
-  const addOpen = () => { const f = document.getElementById('addSlot'); return !!f && !f.hidden; };
+  const addOpen = () => { const f = document.getElementById('addSlot'), m = document.querySelector('#moveSlot [name=t]'); return (!!f && !f.hidden) || !!(m && m.value); };
   const sync = () => { const n = ticked().length; coachBusy = n > 0 || !!q.value || !!pendingClose || addOpen(); btn.disabled = !n; btn.textContent = n ? `บันทึก ${n} คนว่ามาแล้ว` : 'บันทึก'; };
   coachSync = sync;
   q.oninput = () => { const t = q.value.trim().toLowerCase().replace(/^น้อง/, ''); document.querySelectorAll('#mkl .mk').forEach(r => r.hidden = !!t && !r.dataset.nk.includes(t)); sync(); };
@@ -616,6 +618,7 @@ function slotBoxHtml(v) {
     ${calHtml({ month: calCoach.month, sel, days: dayMap(v.slots || []), mode: 'coach' })}
     <div><b>${dayName(sel)} ${thDate(sel)}</b> <span class="muted">· แตะรอบเพื่อเปิด/ปิด</span></div>
     <div class="chips">${chips}<button class="chip add" data-add="1">+ เวลาอื่น</button></div>
+    ${open.length ? `<form class="chips" id="moveSlot"><span class="muted">เลื่อนรอบ</span><select name="s">${open.map(s => `<option value="${s.course}|${esc(s.time)}">${cname(s.course)} ${esc(s.time)}${s.count ? ` (${s.count} คน)` : ''}</option>`).join('')}</select><span class="muted">ไป</span><input type="time" name="t" required step="300"><button class="mini ghost">เลื่อน</button></form>` : ''}
     <form class="chips" id="addSlot" hidden><select name="c"><option value="group">กลุ่ม</option><option value="private">เดี่ยว</option></select><input type="time" name="t" required step="300"><button class="mini">เปิดรอบ</button><button type="button" class="mini ghost" data-close="1">ปิด</button></form>
     <p class="muted">● = เปิดอยู่ ผู้ปกครองจองได้ · ปิดรอบที่มีคนจอง ต้องแตะ 2 ครั้ง และการจองจะถูกยกเลิกให้</p></div>`;
 }
@@ -638,6 +641,19 @@ function slotWire(v) {
     if (Number(b.dataset.n) && pendingClose !== k) { pendingClose = k; coachBusy = true; return redraw(); }
     set(c, t, false, b);
   });
+  const mv = box.querySelector('#moveSlot');
+  if (mv) {
+    mv.t.oninput = coachSync; // a half-typed time must survive the 15 s refresh
+    mv.onsubmit = async e => {
+      e.preventDefault(); if (!mv.t.value) return;
+      const [c, t] = mv.s.value.split('|'), btn = mv.querySelector('button');
+      btn.disabled = true; btn.textContent = 'กำลังเลื่อน…'; coachBusy = true;
+      try {
+        const r = await api('moveSlot', { date: calCoach.sel, course: c, time: t, newTime: mv.t.value });
+        alert(r.status === 'moved' ? `เลื่อนรอบ ${cname(c)} ${t} → ${mv.t.value} แล้ว · ย้ายการจอง ${r.moved} คน (ไม่มีแจ้งเตือน บอกผู้ปกครองเองด้วย)` : 'เลื่อนไม่ได้ ตรวจเวลาอีกครั้ง (ต้องต่างจากเดิม)');
+      } finally { coachBusy = false; pageCoach().catch(() => {}); }
+    };
+  }
   const f = box.querySelector('#addSlot');
   box.querySelector('[data-add]').onclick = () => { f.hidden = false; coachSync(); f.t.focus(); };
   f.querySelector('[data-close]').onclick = () => { f.hidden = true; coachSync(); };

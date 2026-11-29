@@ -480,12 +480,21 @@ async function pageCoach() {
       <button id="mkb" class="mini ok" disabled style="width:100%;margin-top:8px">บันทึก</button></div>
     <div class="box"><h3>จองล่วงหน้า</h3>${bk.length ? bk.map(b => `<div class="row" style="flex-wrap:wrap"><span><b>${slotText(b)}</b> · ${b.kids.length} คน</span><span class="muted">${b.kids.map(k => 'น้อง' + esc(k.nickname)).join(', ')}</span></div>`).join('') : '<p class="muted">ยังไม่มีใครจอง</p>'}</div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
-    <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)}</span>${pill(t.flag)}</div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
+    <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)} ${pill(t.flag)}</span><button class="mini ghost" data-un="${esc(t.studentId)}" data-nk="${esc(t.nickname)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
     ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
     <div class="box"><h3>ค่าเรียนที่ต้องดู</h3>${due.length ? due.map(s => `<div class="row" style="flex-wrap:wrap"><span>น้อง${esc(s.nickname)} ${pill(priv ? s.privFlag : s.flag)}${s.requestedPlan ? ` <span class="muted">สนใจ${esc(planName(s.requestedPlan))}</span>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${plans.map(k => `<button class="mini${k === s.requestedPlan ? ' req' : ''}" data-plan="${k}" data-sid="${esc(s.studentId)}" data-nk="${esc(s.nickname)}">${PLAN_UI[k].label}</button>`).join('')}</span></div>`).join('') : '<p class="muted">ไม่มีใครค้างจ่าย</p>'}
       ${v.pending ? '<p class="muted">มี LINE รออนุมัติ: ติ๊กช่อง approved ในแท็บ Links ของ Google Sheet</p>' : ''}</div>`;
   document.querySelectorAll('.mini[data-plan]').forEach(b => b.onclick = () => renew(b.dataset.sid, b.dataset.nk, b, b.dataset.plan));
   markWire();
+  // undo a mis-tap: two taps, pause the refresh in between
+  document.querySelectorAll('.mini[data-un]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; coachBusy = true; b.textContent = 'แตะอีกครั้งเพื่อยกเลิก'; return; }
+    b.disabled = true; b.textContent = 'กำลังยกเลิก…';
+    try {
+      const r = await api('uncheck', { studentId: b.dataset.un, course: coachCourse });
+      alert(r.status === 'removed' ? `ยกเลิกการเช็คชื่อน้อง${b.dataset.nk}แล้ว` : 'ยกเลิกไม่สำเร็จ');
+    } finally { coachBusy = false; pageCoach().catch(() => {}); }
+  });
 }
 
 // Coach ticks who came. Pauses the 15s refresh while ticking so ticks are not wiped.

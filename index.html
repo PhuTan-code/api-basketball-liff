@@ -183,7 +183,7 @@ const v_plan = form => form.role.value === 'parent' ? ((form.querySelector('inpu
 function pageRegister(err = '', f = {}) {
   const child = f.role === 'child';
   show(`<h2>สมัครสมาชิก</h2>
-  <p class="muted">สมัครครั้งเดียว แล้วทุกครั้งที่มาเรียนแค่กด "สแกน QR" ที่จอโค้ช · มีน้องหลายคน สมัครทีละคนได้</p>
+  <p class="muted">สมัครครั้งเดียว แล้วกด "จองวันเรียน" บอกโค้ชล่วงหน้าว่าจะมาวันไหน โค้ชเช็คชื่อให้ที่สนาม · มีน้องหลายคน สมัครทีละคนได้</p>
   <form id="reg" style="display:flex;flex-direction:column;gap:14px">
     <div class="seg" role="radiogroup" aria-label="ฉันคือ">
       <label><input type="radio" name="role" value="parent" ${child ? '' : 'checked'}>ผู้ปกครอง</label>
@@ -221,7 +221,7 @@ function pageRegister(err = '', f = {}) {
     const nk = esc(v.nickname.trim());
     const again = '<button class="cta ghost" onclick="pageRegister()">สมัครน้องอีกคน</button>';
     const card = '<button class="cta blue" onclick="nav(\'history\')">ดูบัตรของฉัน</button>';
-    if (r.status === 'created') show(`<div class="big"><div class="tick">✓</div><div class="t1">สมัครน้อง${nk} แล้ว</div><p class="muted">รหัสสมาชิก ${esc(r.studentId)}${v.plan ? ` · สนใจ${esc(planName(v.plan))} ${baht(PLAN_UI[v.plan].price)} บาท จ่ายกับโค้ชวันแรกที่มา` : ''} · มาเรียนวันไหน กด "สแกน QR" ที่จอโค้ชได้เลย</p></div>${card}${again}`);
+    if (r.status === 'created') show(`<div class="big"><div class="tick">✓</div><div class="t1">สมัครน้อง${nk} แล้ว</div><p class="muted">รหัสสมาชิก ${esc(r.studentId)}${v.plan ? ` · สนใจ${esc(planName(v.plan))} ${baht(PLAN_UI[v.plan].price)} บาท จ่ายกับโค้ชวันแรกที่มา` : ''} · จะมาวันไหน กด "จองวันเรียน" ในเมนูบอกโค้ชล่วงหน้าได้เลย</p></div><button class="cta" onclick="nav('book')">จองวันเรียน</button>${card}${again}`);
     else if (r.status === 'exists') show(`<div class="big"><div class="tick blue">✓</div><div class="t1">LINE นี้ผูกกับน้อง${nk} ไว้แล้ว</div></div>${card}${again}`);
     else if (r.status === 'pending') show(`<div class="big"><div class="tick wait">⏳</div><div class="t1">รอโค้ชอนุมัติ</div><p class="muted">น้อง${nk} มีในระบบแล้ว โค้ชจะอนุมัติให้ LINE นี้ดูบัตรและเช็คชื่อได้</p></div>`);
     else if (r.status === 'need_parent') show(`<div class="big"><div class="tick wait">!</div><div class="t1">ให้ผู้ปกครองสมัครก่อน</div><p class="muted">ให้ผู้ปกครองสมัคร แล้วค่อยผูก LINE ของน้องโดยใช้ชื่อเล่นกับเบอร์เดียวกัน</p></div><button class="cta ghost" onclick="pageRegister()">กลับไปหน้าสมัคร</button>`);
@@ -390,7 +390,7 @@ function pageJoin(token) {
     const r = await api('join', { token, role });
     const nk = esc(r.nickname), card = '<button class="cta blue" onclick="nav(\'history\')">ดูบัตรของฉัน</button>';
     const again = '<p class="muted">ขอลิงก์ใหม่ได้จากคนที่ส่งมา: เปิด "บัตรของฉัน" แล้วกดปุ่ม "ชวนน้อง/ผู้ปกครองอีกคน"</p>';
-    if (r.status === 'joined') show(`<div class="big"><div class="tick">✓</div><div class="t1">ผูกกับน้อง${nk} แล้ว</div><p class="muted">มาเรียนวันไหน กด "สแกน QR" ที่จอโค้ชได้เลย</p></div>${card}`);
+    if (r.status === 'joined') show(`<div class="big"><div class="tick">✓</div><div class="t1">ผูกกับน้อง${nk} แล้ว</div><p class="muted">จะมาวันไหน กด "จองวันเรียน" ในเมนูบอกโค้ชล่วงหน้าได้เลย</p></div><button class="cta" onclick="nav('book')">จองวันเรียน</button>${card}`);
     else if (r.status === 'exists') show(`<div class="big"><div class="tick blue">✓</div><div class="t1">LINE นี้ผูกกับน้อง${nk} อยู่แล้ว</div></div>${card}`);
     else if (r.status === 'used') fail('ลิงก์นี้ถูกใช้ไปแล้ว', again);
     else if (r.status === 'expired') fail('ลิงก์หมดอายุแล้ว (เกิน 24 ชม.)', again);

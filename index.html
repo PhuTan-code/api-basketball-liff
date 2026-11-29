@@ -157,6 +157,7 @@ details ol{margin:0;padding-left:24px;font-variant-numeric:tabular-nums}
 .chip.on{background:var(--blue);color:#fff;box-shadow:none;font-weight:600}
 .chip.warn{background:#fee2e2;color:var(--bad);box-shadow:none}
 .chip.add{color:var(--muted)}
+.chip:disabled{opacity:.5;cursor:default}
 .chips select,.chips input[type=time]{font:inherit;padding:7px 10px;border:1.5px solid #cfd6ea;border-radius:10px;background:#fff}
 .slot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #eef1f8}
 .slot:first-of-type{border-top:0}
@@ -618,8 +619,9 @@ function slotWire(v) {
   const box = document.getElementById('slotBox');
   const redraw = () => { box.outerHTML = slotBoxHtml(v); slotWire(v); };
   wireCal(box, calCoach, redraw);
-  const set = async (c, t, open) => {
+  const set = async (c, t, open, chip) => {
     coachBusy = true;
+    if (chip) { chip.disabled = true; chip.textContent = open ? 'กำลังเปิด…' : 'กำลังปิด…'; } // 5-10 s round trip: show it at once
     try {
       const r = await api('setSlot', { date: calCoach.sel, course: c, time: t, open });
       if (r.status === 'invalid') alert('เปิดรอบไม่ได้ ตรวจวันและเวลาอีกครั้ง');
@@ -628,13 +630,13 @@ function slotWire(v) {
   };
   box.querySelectorAll('.chip[data-c]').forEach(b => b.onclick = () => {
     const c = b.dataset.c, t = b.dataset.t, k = `${calCoach.sel}|${c}|${t}`;
-    if (!b.dataset.open) return set(c, t, true);
+    if (!b.dataset.open) return set(c, t, true, b);
     if (Number(b.dataset.n) && pendingClose !== k) { pendingClose = k; coachBusy = true; return redraw(); }
-    set(c, t, false);
+    set(c, t, false, b);
   });
   const f = box.querySelector('#addSlot');
   box.querySelector('[data-add]').onclick = () => { f.hidden = false; coachBusy = true; f.t.focus(); };
-  f.onsubmit = e => { e.preventDefault(); if (f.t.value) set(f.c.value, f.t.value, true); };
+  f.onsubmit = e => { e.preventDefault(); if (f.t.value) set(f.c.value, f.t.value, true, f.querySelector('button')); };
 }
 
 let coachBusy = false; // pause the 15s refresh while the pay panel is open (no double credit)

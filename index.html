@@ -25,6 +25,9 @@ const PLAN_UI = {
   priv5: { sessions: 5, course: 'private', name: '5 ชั่วโมง', price: 2000, unit: 'แพ็กเกจ', sub: 'เฉลี่ยชั่วโมงละ 400', label: 'รับ 2,000 · 5 ชม.' },
   priv10: { sessions: 10, course: 'private', name: '10 ชั่วโมง', price: 4000, unit: 'แพ็กเกจ', sub: 'เฉลี่ยชั่วโมงละ 400', label: 'รับ 4,000 · 10 ชม.' },
 };
+const LEVELS = ['ไม่มี', 'มีนิดหน่อย', 'พอเล่นได้', 'เล่นได้ดี', 'ระดับเทพ'];
+const LEVEL_HINT = ['ยังไม่เคยเล่น หรือเพิ่งเริ่มจับลูกบาส', 'เคยเล่นบ้าง เลี้ยงบอลยังต้องก้มมองลูก', 'เลี้ยง ส่ง ชู้ตได้ เล่นเกมกับเพื่อนได้', 'เล่นเป็นทีมได้ เข้าใจกติกา เคยแข่งในโรงเรียนหรือชมรม', 'ติดทีมโรงเรียน/สโมสร แข่งรายการจริงเป็นประจำ'];
+const ageOf = by => by ? new Date().getFullYear() - by : 0;
 const planName = k => PLAN_UI[k] ? `${PLAN_UI[k].course === 'private' ? 'เดี่ยว' : 'กลุ่ม'} ${PLAN_UI[k].name}` : '';
 const baht = n => n.toLocaleString();
 </script>
@@ -222,6 +225,11 @@ function pageRegister(err = '', f = {}) {
     </div>
     <label class="f">ชื่อเล่นน้อง<input name="nickname" required value="${esc(f.nickname)}" autocomplete="off"></label>
     <label class="f pOnly">ชื่อ-นามสกุลน้อง<input name="fullName" value="${esc(f.fullName)}"></label>
+    <label class="f pOnly">ปีเกิดน้อง (พ.ศ.)<input name="birthYear" type="text" inputmode="numeric" maxlength="4" placeholder="เช่น 2560" value="${esc(f.birthYear)}"></label>
+    <div class="plans pOnly" role="radiogroup" aria-label="พื้นฐานบาสของน้อง">
+      <span class="f">น้องมีพื้นฐานบาสระดับไหน <span class="muted">ประเมินเองคร่าว ๆ</span></span>
+      ${LEVELS.map((t, i) => `<label class="pl"><input type="radio" name="level" value="${i + 1}" ${String(f.level) === String(i + 1) ? 'checked' : ''}><span class="nm2">${i + 1} · ${t}<small>${LEVEL_HINT[i]}</small></span></label>`).join('')}
+    </div>
     <label class="f pOnly">ชื่อผู้ปกครอง<input name="parentName" value="${esc(f.parentName)}"></label>
     <label class="f">เบอร์โทรผู้ปกครอง<input name="phone" type="tel" inputmode="tel" required value="${esc(f.phone)}" placeholder="08x-xxx-xxxx"></label>
     <div class="plans pOnly" role="radiogroup" aria-label="แพ็กเกจที่สนใจ">
@@ -231,7 +239,7 @@ function pageRegister(err = '', f = {}) {
     </div>
     <p class="muted cOnly">ตัวน้องเอง: ใช้ชื่อเล่นและเบอร์เดียวกับที่ผู้ปกครองสมัครไว้ แล้วรอโค้ชอนุมัติ</p>
     <label class="pdpa"><input type="checkbox" name="pdpa" ${f.pdpa ? 'checked' : ''}>
-      <span>ข้าพเจ้า (ผู้ปกครอง) ยินยอมให้ ${esc(PDPA_OWNER)} เก็บชื่อน้อง ชื่อและเบอร์ผู้ปกครอง และประวัติการมาเรียน เพื่อใช้ติดตามการเข้าเรียนเท่านั้น เก็บไว้จนกว่าจะขอลบ ติดต่อขอดู แก้ไข หรือลบข้อมูลได้ที่ ${esc(PDPA_CONTACT)}</span></label>
+      <span>ข้าพเจ้า (ผู้ปกครอง) ยินยอมให้ ${esc(PDPA_OWNER)} เก็บชื่อและปีเกิดน้อง ระดับพื้นฐานที่ประเมินเอง ชื่อและเบอร์ผู้ปกครอง และประวัติการมาเรียน เพื่อใช้ติดตามการเข้าเรียนเท่านั้น เก็บไว้จนกว่าจะขอลบ ติดต่อขอดู แก้ไข หรือลบข้อมูลได้ที่ ${esc(PDPA_CONTACT)}</span></label>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
     <button class="cta" id="regBtn">สมัคร</button>
   </form>`);
@@ -244,7 +252,7 @@ function pageRegister(err = '', f = {}) {
     document.getElementById('regBtn').disabled = true;
     const v = { role: form.role.value, nickname: form.nickname.value, fullName: form.fullName.value,
       parentName: form.parentName.value, phone: form.phone.value, pdpa: form.pdpa.checked,
-      plan: v_plan(form) };
+      birthYear: form.birthYear.value, level: (form.querySelector('input[name=level]:checked') || {}).value || '', plan: v_plan(form) };
     if (v.role === 'parent' && !v.plan) { document.getElementById('regBtn').disabled = false; return pageRegister('เลือกแพ็กเกจที่สนใจ', v); }
     loading();
     const r = await api('register', { form: v });
@@ -562,7 +570,7 @@ async function pageCoach() {
     <div class="box"><h3>จองล่วงหน้า</h3>${bk.length ? bk.map(b => `<div class="row" style="flex-wrap:wrap"><span><b>${slotText(b)}</b> · ${b.kids.length} คน</span><span class="muted">${b.kids.map(k => 'น้อง' + esc(k.nickname)).join(', ')}</span></div>`).join('') : '<p class="muted">ยังไม่มีใครจอง</p>'}</div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
     <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)} ${pill(t.flag)}</span><button class="mini ghost" data-un="${esc(t.studentId)}" data-nk="${esc(t.nickname)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
-    ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}${n.birthYear ? ` <span class="muted">${ageOf(n.birthYear)} ขวบ</span>` : ''}${LEVELS[n.level - 1] ? ` <span class="muted">· พื้นฐาน ${esc(n.level)} ${LEVELS[n.level - 1]}</span>` : ''}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
     <div class="box"><h3>ค่าเรียนที่ต้องดู</h3>${due.length ? due.map(s => `<div class="row" style="flex-wrap:wrap"><span>น้อง${esc(s.nickname)} ${pill(priv ? s.privFlag : s.flag)}${s.requestedPlan ? ` <span class="muted">สนใจ${esc(planName(s.requestedPlan))}</span>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${plans.map(k => `<button class="mini${k === s.requestedPlan ? ' req' : ''}" data-plan="${k}" data-sid="${esc(s.studentId)}" data-nk="${esc(s.nickname)}">${PLAN_UI[k].label}</button>`).join('')}</span></div>`).join('') : '<p class="muted">ไม่มีใครค้างจ่าย</p>'}
       ${v.pending ? '<p class="muted">มี LINE รออนุมัติ: ติ๊กช่อง approved ในแท็บ Links ของ Google Sheet</p>' : ''}</div>`;
   document.querySelectorAll('.mini[data-plan]').forEach(b => b.onclick = () => renew(b.dataset.sid, b.dataset.nk, b, b.dataset.plan));

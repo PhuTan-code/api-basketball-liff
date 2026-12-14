@@ -28,6 +28,8 @@ const PLAN_UI = {
 const LEVELS = ['ไม่มี', 'มีนิดหน่อย', 'พอเล่นได้', 'เล่นได้ดี', 'ระดับเทพ'];
 const LEVEL_HINT = ['ยังไม่เคยจับลูกบาส มาเริ่มจากศูนย์', 'เลี้ยงบอลได้ แต่ยังต้องก้มมองลูก', 'เลี้ยงไปชู้ตได้ เล่นเกมกับเพื่อนสนุก', 'เลี้ยงได้ทั้งมือซ้ายและขวา รู้ตำแหน่ง เล่นเป็นทีม', 'ติดทีมโรงเรียนหรือสโมสร ลงแข่งจริงเป็นประจำ'];
 const ageOf = by => by ? new Date().getFullYear() - by : 0;
+const levelCards = sel => LEVELS.map((t, i) => `<label class="pl"><input type="radio" name="level" value="${i + 1}" ${String(sel) === String(i + 1) ? 'checked' : ''}><span class="nm2">${i + 1} · ${t}<small>${LEVEL_HINT[i]}</small></span></label>`).join('');
+const pickedLevel = form => (form.querySelector('input[name=level]:checked') || {}).value || '';
 const planName = k => PLAN_UI[k] ? `${PLAN_UI[k].course === 'private' ? 'เดี่ยว' : 'กลุ่ม'} ${PLAN_UI[k].name}` : '';
 const baht = n => n.toLocaleString();
 </script>
@@ -228,7 +230,7 @@ function pageRegister(err = '', f = {}) {
     <label class="f pOnly">ปีเกิดน้อง (พ.ศ.)<input name="birthYear" type="text" inputmode="numeric" maxlength="4" placeholder="เช่น 2560" value="${esc(f.birthYear)}"></label>
     <div class="plans pOnly" role="radiogroup" aria-label="พื้นฐานบาสของน้อง">
       <span class="f">น้องมีพื้นฐานบาสระดับไหน <span class="muted">ประเมินเองคร่าว ๆ</span></span>
-      ${LEVELS.map((t, i) => `<label class="pl"><input type="radio" name="level" value="${i + 1}" ${String(f.level) === String(i + 1) ? 'checked' : ''}><span class="nm2">${i + 1} · ${t}<small>${LEVEL_HINT[i]}</small></span></label>`).join('')}
+      ${levelCards(f.level)}
     </div>
     <label class="f pOnly">ชื่อผู้ปกครอง<input name="parentName" value="${esc(f.parentName)}"></label>
     <label class="f">เบอร์โทรผู้ปกครอง<input name="phone" type="tel" inputmode="tel" required value="${esc(f.phone)}" placeholder="08x-xxx-xxxx"></label>
@@ -252,7 +254,7 @@ function pageRegister(err = '', f = {}) {
     document.getElementById('regBtn').disabled = true;
     const v = { role: form.role.value, nickname: form.nickname.value, fullName: form.fullName.value,
       parentName: form.parentName.value, phone: form.phone.value, pdpa: form.pdpa.checked,
-      birthYear: form.birthYear.value, level: (form.querySelector('input[name=level]:checked') || {}).value || '', plan: v_plan(form) };
+      birthYear: form.birthYear.value, level: pickedLevel(form), plan: v_plan(form) };
     if (v.role === 'parent' && !v.plan) { document.getElementById('regBtn').disabled = false; return pageRegister('เลือกแพ็กเกจที่สนใจ', v); }
     loading();
     const r = await api('register', { form: v });
@@ -337,7 +339,9 @@ async function pageHistory() {
   cardsCache(fresh);
   if (fresh !== old) renderCards(cards);
 }
+let lastCards = [];
 function renderCards(cards) {
+  lastCards = cards;
   if (!cards.length) return show(`<div class="big"><div class="tick blue">🏀</div><div class="t1">ยังไม่มีบัตรสมาชิก</div><p class="muted">สมัครครั้งเดียวก็ได้บัตร ถ้าเพิ่งผูก LINE ของน้อง รอโค้ชอนุมัติก่อน</p></div><button class="cta" onclick="nav('register')">สมัครสมาชิก</button>`);
   show(cards.map(cardHtml).join('<hr style="border:0;height:12px">'));
 }
@@ -384,13 +388,43 @@ function cardHtml(c) {
     <div class="nm">น้อง${esc(c.nickname)}</div><div class="sub">${[esc(c.fullName), c.registeredAt ? `สมาชิกตั้งแต่ ${thDate(c.registeredAt)}` : ''].filter(Boolean).join(' · ')}</div>
     ${blockHtml(priv ? pv : st, priv, priv === reqP ? c.requestedPlan : '')}
     ${first ? `<span class="lvl">${b ? b.icon + ' ' + esc(b.name) : 'สมาชิกใหม่'} · มาแล้วรวม ${c.count} ครั้ง</span>` : ''}</div>`;
-  return `${showG ? one(false, true) : ''}${showP ? one(true, !showG) : ''}
+  const ask = c.active && !(c.birthYear && c.skill) ? `<div class="box"><h3>ช่วยกรอกข้อมูลน้อง${esc(c.nickname)}เพิ่ม</h3><p class="muted" style="margin:0">ปีเกิดและพื้นฐานบาส ใช้เวลาไม่ถึงนาที ช่วยให้โค้ชจัดกลุ่มเรียนได้เหมาะกับน้อง</p><button class="cta" onclick="pageProfile('${esc(c.studentId)}')">อัปเดตข้อมูลน้อง</button></div>` : '';
+  return `${ask}${showG ? one(false, true) : ''}${showP ? one(true, !showG) : ''}
   ${showG ? stateHtml(st, false) : ''}${showP ? stateHtml(pv, true) : ''}
   <div class="prog">${next ? `<span>มาอีก <b>${next.at - c.count}</b> ครั้ง ได้เหรียญ ${next.icon} ${esc(next.name)}</span>` : '<span>ได้ครบทุกเหรียญแล้ว 👑</span>'}<div class="bar"><i style="width:${pct}%"></i></div></div>
   <div class="bdg">${BADGES.map(x => `<div class="${c.count >= x.at ? '' : 'off'}"><b>${x.icon}</b>${x.name}<br>${x.at} ครั้ง</div>`).join('')}</div>
   ${has(st) ? `<details><summary>ประวัติคลาสกลุ่ม (${st.total} ครั้ง)</summary>${datesHtml(st, false)}</details>` : ''}
   ${has(pv) ? `<details><summary>ประวัติคลาสเดี่ยว (${pv.total} ชม.)</summary>${datesHtml(pv, true)}</details>` : ''}
   ${c.active ? `<button class="cta ghost" onclick="shareInvite('${esc(c.studentId)}', this)" data-nk="${esc(c.nickname)}">ชวนน้อง/ผู้ปกครองอีกคนใช้ LINE ของตัวเอง</button>` : ''}`;
+}
+
+// ---------- อัปเดตปีเกิด + พื้นฐาน (สมาชิกที่สมัครก่อนมีช่องนี้) ----------
+function pageProfile(sid, err = '', f) {
+  const c = lastCards.find(x => x.studentId === sid);
+  if (!c) return nav('history');
+  f = f || { birthYear: c.birthYear ? String(Number(c.birthYear) + 543) : '', level: c.skill };
+  show(`<h2>ข้อมูลน้อง${esc(c.nickname)}</h2>
+  <form id="prof" style="display:flex;flex-direction:column;gap:14px">
+    <label class="f">ปีเกิดน้อง (พ.ศ.)<input name="birthYear" type="text" inputmode="numeric" maxlength="4" placeholder="เช่น 2560" value="${esc(f.birthYear)}"></label>
+    <div class="plans" role="radiogroup" aria-label="พื้นฐานบาสของน้อง">
+      <span class="f">น้องมีพื้นฐานบาสระดับไหน <span class="muted">ประเมินเองคร่าว ๆ</span></span>
+      ${levelCards(f.level)}
+    </div>
+    ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
+    <button class="cta" id="profBtn">บันทึก</button>
+    <button type="button" class="cta ghost" onclick="nav('history')">กลับไปบัตรของฉัน</button>
+  </form>`);
+  document.getElementById('prof').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const form = ev.target, v = { birthYear: form.birthYear.value, level: pickedLevel(form) };
+    document.getElementById('profBtn').disabled = true;
+    loading();
+    const r = await api('updateProfile', { studentId: sid, form: v });
+    if (r.status === 'invalid') return pageProfile(sid, r.error, v);
+    if (r.status !== 'updated') return pageProfile(sid, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง', v);
+    cardsCache('');
+    show(`<div class="big"><div class="tick">✓</div><div class="t1">บันทึกข้อมูลน้อง${esc(c.nickname)} แล้ว</div><p class="muted">ขอบคุณครับ โค้ชจะใช้ข้อมูลนี้จัดกลุ่มเรียนให้เหมาะกับน้อง</p></div><button class="cta blue" onclick="nav('history')">กลับไปบัตรของฉัน</button>`);
+  });
 }
 
 // ---------- ลิงก์ชวน (ใช้ได้ครั้งเดียว ภายใน 24 ชม.) ----------

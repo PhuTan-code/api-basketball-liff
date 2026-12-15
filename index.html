@@ -591,7 +591,7 @@ async function pageCoach() {
   const boxes = (v.todaySlots || []).filter(s => s.course === coachCourse).sort((a, b) => a.time < b.time ? -1 : 1)
     .map(s => ({ s, kids: ((bkToday.find(b => b.time === s.time) || {}).kids || []).filter(k => !came.has(k.studentId)) }));
   const inBox = new Set(boxes.flatMap(x => x.kids.map(k => k.studentId)));
-  const notYet = v.students.filter(s => !came.has(s.studentId) && !inBox.has(s.studentId)).sort((a, b) => a.nickname.localeCompare(b.nickname, 'th'));
+  const notYet = v.students.filter(s => (priv || !came.has(s.studentId)) && !inBox.has(s.studentId)) // private: tick again = +1 hour.sort((a, b) => a.nickname.localeCompare(b.nickname, 'th'));
   const mkRow = (sid, nk) => `<label class="row mk" data-nk="${esc(nk.toLowerCase())}" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(sid)}">น้อง${esc(nk)}<span class="muted" style="margin-left:auto;font-size:12px">${esc(sid)}</span></label>`;
   document.getElementById('coachData').innerHTML = `
     <div class="box"><h3>ใครมาวันนี้ · ติ๊กแล้วกดบันทึก</h3>
@@ -603,7 +603,7 @@ async function pageCoach() {
     ${slotBoxHtml(v)}
     <div class="box"><h3>จองล่วงหน้า</h3>${bk.length ? bk.map(b => `<div class="row" style="flex-wrap:wrap"><span><b>${slotText(b)}</b> · ${b.kids.length} คน</span><span class="muted">${b.kids.map(k => 'น้อง' + esc(k.nickname)).join(', ')}</span></div>`).join('') : '<p class="muted">ยังไม่มีใครจอง</p>'}</div>
     <div class="kpi"><div><b>${today.length}</b>มาวันนี้</div><div><b>${v.newToday.length}</b>สมัครใหม่</div><div><b>${v.pending}</b>รออนุมัติ</div></div>
-    <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)} ${pill(t.flag)}</span><button class="mini ghost" data-un="${esc(t.studentId)}" data-nk="${esc(t.nickname)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
+    <div class="box"><h3>มาแล้ววันนี้</h3>${today.length ? today.map(t => `<div class="row"><span>${esc(t.time)} · น้อง${esc(t.nickname)}${t.hours > 1 ? ` · ${t.hours} ชม.` : ''} ${pill(t.flag)}</span><button class="mini ghost" data-un="${esc(t.studentId)}" data-nk="${esc(t.nickname)}">ยกเลิก</button></div>`).join('') : '<p class="muted">ยังไม่มีใครเช็คชื่อ</p>'}</div>
     ${v.newToday.length ? `<div class="box"><h3>สมัครใหม่วันนี้</h3>${v.newToday.map(n => `<div class="row"><span>น้อง${esc(n.nickname)}${n.birthYear ? ` <span class="muted">${ageOf(n.birthYear)} ขวบ</span>` : ''}${LEVELS[n.level - 1] ? ` <span class="muted">· พื้นฐาน ${esc(n.level)} ${LEVELS[n.level - 1]}</span>` : ''}</span>${n.requestedPlan ? `<span class="pill warn">สนใจ${esc(planName(n.requestedPlan))}</span>` : ''}</div>`).join('')}</div>` : ''}
     <div class="box"><h3>ค่าเรียนที่ต้องดู</h3>${due.length ? due.map(s => `<div class="row" style="flex-wrap:wrap"><span>น้อง${esc(s.nickname)} ${pill(priv ? s.privFlag : s.flag)}${s.requestedPlan ? ` <span class="muted">สนใจ${esc(planName(s.requestedPlan))}</span>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${plans.map(k => `<button class="mini${k === s.requestedPlan ? ' req' : ''}" data-plan="${k}" data-sid="${esc(s.studentId)}" data-nk="${esc(s.nickname)}">${PLAN_UI[k].label}</button>`).join('')}</span></div>`).join('') : '<p class="muted">ไม่มีใครค้างจ่าย</p>'}
       ${v.pending ? '<p class="muted">มี LINE รออนุมัติ: ติ๊กช่อง approved ในแท็บ Links ของ Google Sheet</p>' : ''}</div>`;
